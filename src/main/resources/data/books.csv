@@ -1,0 +1,6 @@
+id,code,title,price,copies,category
+1,BK-001,Clean Code,15000,10,Software Engineering
+2,BK-002,Effective Java,18000,5,Programming
+3,BK-003,Software Testing with AI,20000,8,Testing
+4,BK-004,Design Patterns,22000,0,Architecture
+5,BK-005,Refactoring,16000,3,Software Engineering

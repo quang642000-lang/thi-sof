@@ -1,0 +1,4 @@
+id,username,email,password,role,active
+1,admin,admin@library.local,Admin123,ADMIN,true
+2,student,student@library.local,Student123,USER,true
+3,locked,locked@library.local,Locked123,USER,false
