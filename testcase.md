@@ -1,30 +1,74 @@
 # Danh sách Test Case — Library Mini (SOF309)
 
+> Bộ Test Case được thiết kế theo đặc tả chuẩn trong [BUSINESS_RULES.md](BUSINESS_RULES.md) bằng kỹ thuật phân vùng tương đương (EP), phân tích giá trị biên (BVA) và kiểm thử phủ định (Negative Test). Toàn bộ 3 bộ kiểm thử đã được thực thi thực tế qua Maven Surefire + TestNG + Selenium WebDriver (Chrome headless) trên mã nguồn `src/main/` nguyên bản (không chỉnh sửa code DEV).
+
 ## 1. Bảng tổng hợp
-| Bộ kiểm thử | Số lượng yêu cầu | Số lượng thực hiện | Ghi chú |
-| :--- | :---: | :---: | :--- |
-| JUnit 5 (`com.demo.junit`) | ≥ 12 | ... | Service & Phân vùng/Giá trị biên |
-| TestNG (`com.demo.testng`) | ≥ 8 (≥ 3 `smoke`) | ... | Servlet + Mockito |
-| Selenium POM (`com.demo.selenium`) | ≥ 8 | ... | E2E UI + Screenshot |
-| **Tổng cộng** | **≥ 28** | **...** | |
+| Bộ kiểm thử | Số lượng yêu cầu | Số lượng thực hiện | Pass | Fail | Ghi chú |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| JUnit 5 (`com.demo.junit`) | ≥ 12 | 16 (54 invocations) | 14 | 2 | `TC_JU_15`, `TC_JU_16` Fail (Bug 1 `BR-FEE-03`) |
+| TestNG (`com.demo.testng`) | ≥ 8 (≥ 3 `smoke`) | 10 (4 `smoke`, 6 `regression`) | 9 (4/4 `smoke`) | 1 | `TC_NG_10` Fail (Bug 2 `BR-BOOK-01`) |
+| Selenium POM (`com.demo.selenium`) | ≥ 8 | 10 | 9 | 1 | `TC_SE_10` Fail (Bug 3 `BR-BOOK-04`) |
+| **Tổng cộng** | **≥ 28** | **36** | **32** | **4** | **Phát hiện trung thực 3 Bug thực tế trong `src/main/`** |
 
 ---
 
 ## 2. JUnit 5 Test Cases (`AuthService`, `BookService`, `BorrowFeeService`)
-| ID | Tên Test Case | Điều kiện / Input | Expected Result | Actual Result | Trạng thái |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_JU_01 | Đăng nhập thành công với tài khoản hợp lệ | `username="admin", password="Admin123"` | Trả về đối tượng `User` có `role="ADMIN"` | ... | ... |
+| ID | Quy tắc / Kỹ thuật | Tên Test Case | Điều kiện / Input | Expected Result | Actual Result | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
+| TC_JU_01 | `BR-AUTH-01` (EP) | Đăng nhập thành công không phân biệt hoa/thường & trim | `username="  ADMIN  "`, `password="Admin123"` | Trả về đối tượng `User` với `username="admin"`, `role="ADMIN"`, `active=true` | Trả về `User(username="admin", role="ADMIN", active=true)` | Pass |
+| TC_JU_02 | `BR-AUTH-01` (Negative) | Đăng nhập thất bại khi sai mật khẩu, null hoặc rỗng | `("admin","Wrong123")`, `(null,"Admin123")`, `("   ","Admin123")`, `("admin","")` | Trả về `null` cho tất cả các trường hợp | Trả về `null` cho đủ 6 bộ input trong `@ParameterizedTest` | Pass |
+| TC_JU_03 | `BR-AUTH-01` (Negative) | Đăng nhập thất bại với tài khoản bị khóa | `username="locked"`, `password="Locked123"` (`active=false`) | Ném `IllegalStateException` với thông báo `"Tài khoản đã bị khóa"` | Ném đúng `IllegalStateException("Tài khoản đã bị khóa")` | Pass |
+| TC_JU_04 | `BR-AUTH-02` (BVA) | Kiểm tra chính sách mật khẩu tại các giá trị biên | Hợp lệ: `"abcde1"` (6 ký tự), 32 ký tự (`31 chữ + 1 số`); Không hợp lệ: `"abcd1"` (5 ký tự), 33 ký tự, `"abc 12"`, `"abcdef"`, `"123456"`, `null` | Hợp lệ trả về `true`; tất cả các giá trị vi phạm biên/điều kiện trả về `false` | Khớp `true`/`false` cho đủ 8 giá trị biên | Pass |
+| TC_JU_05 | `BR-AUTH-03` (EP) | Đăng ký tài khoản mới hợp lệ | `("  new_user01  ", "  newuser@library.local  ", "Password1", "Password1")` | Tạo `User` thành công với `id > 0`, `username="new_user01"`, `role="USER"`, `active=true` | Tạo `User` với `id > 0`, `role="USER"`, `active=true` và lưu vào `DataStore` | Pass |
+| TC_JU_06 | `BR-AUTH-03` (Negative / BVA) | Đăng ký thất bại khi vi phạm định dạng, trùng lặp hoặc xác nhận mật khẩu sai | Trùng username `"ADMIN"`, username 2 ký tự `"ab"`, trùng email `"student@library.local"`, email sai định dạng `"bad-email"`, `confirmPassword` không khớp | Ném `IllegalArgumentException` cho từng trường hợp vi phạm | Ném `IllegalArgumentException` cho đủ 6 bộ input vi phạm | Pass |
+| TC_JU_07 | `BR-BOOK-02` (EP / BVA) | Thêm sách mới hợp lệ, chuẩn hóa mã in hoa và biên `copies=0` | `code="  bk-006  "`, `title="Domain-Driven Design"`, `price=25000`, `copies=0`, `category="Architecture"` | Tạo `Book` thành công với `id > 0`, `code="BK-006"`, `copies=0` | Tạo `Book` với `id > 0`, `code="BK-006"`, `copies=0` | Pass |
+| TC_JU_08 | `BR-BOOK-02` (BVA / Negative) | Thêm sách thất bại khi vi phạm biên hoặc trùng mã | Mã trùng `"bk-001"`, mã `"AB"` (2 ký tự), tên 1 ký tự `"A"`, `price=0`, `price=1_000_001`, `Double.NaN`, `copies=-1`, `copies=1_001`, thể loại 1 ký tự `"X"` | Ném `IllegalArgumentException` cho mọi trường hợp vi phạm | Ném `IllegalArgumentException` cho đủ 9 bộ input vi phạm | Pass |
+| TC_JU_09 | `BR-BOOK-02` (BVA / Negative) | Cập nhật sách hợp lệ tại biên trên và lỗi khi ID không tồn tại / trùng mã | Hợp lệ: cập nhật `id=1` giữ mã `"BK-001"`, `price=1_000_000`, `copies=1_000`; Lỗi: `id=999` hoặc đổi mã `id=1` sang `"BK-002"` | Hợp lệ cập nhật thành công đúng `id=1`; lỗi ném `IllegalArgumentException` | Cập nhật `id=1` tại biên trên thành công; 2 case lỗi ném `IllegalArgumentException` | Pass |
+| TC_JU_10 | `BR-BOOK-02` (EP / Negative) | Xóa sách tồn tại và không tồn tại | Hợp lệ: `delete(4)`; Không tồn tại: `delete(999)` | `delete(4)` xóa thành công (`findById(4) == null`); `delete(999)` ném `IllegalArgumentException` | `delete(4)` xóa sạch bản ghi; `delete(999)` ném `IllegalArgumentException` | Pass |
+| TC_JU_11 | `BR-BOOK-03` (EP) | Tìm kiếm sách theo mã, tên, thể loại và từ khóa null/rỗng | `null`, `"   "`, `"bk-003"`, `"clean"`, `"software engineering"` | `null`/`"   "` trả về 5 sách; `"bk-003"` -> 1 sách; `"clean"` -> 1 sách; `"software engineering"` -> 2 sách (`BK-001`, `BK-005`) | Trả về đúng số lượng và bản ghi cho cả 5 truy vấn | Pass |
+| TC_JU_12 | `BR-FEE-01`, `BR-FEE-03` (BVA / Negative) | Tính phí mượn thất bại khi đầu vào vi phạm biên hoặc mã thành viên sai | `dailyRate` = `0`, `-1000`, `1_000_001`, `Double.NaN`; `days` = `0`, `366`; `memberCode="INVALID"` | Ném `IllegalArgumentException` cho tất cả trường hợp đầu vào không hợp lệ | Ném `IllegalArgumentException` cho đủ 7 bộ input lỗi | Pass |
+| TC_JU_13 | `BR-FEE-02` (BVA) | Tính phí theo các mốc giảm giá thời lượng tại giá trị biên | `dailyRate=10_000`, `memberCode=null`; `days` = `1`, `6`, `7`, `13`, `14`, `29`, `30`, `365` | Trả về lần lượt: `10_000`, `60_000`, `66_500`, `123_500`, `126_000`, `261_000`, `255_000`, `3_102_500` | Trả về khớp 100% cho đủ 8 mốc biên `days` | Pass |
+| TC_JU_14 | `BR-FEE-03` (EP / BVA) | Tính phí với `STUDENT10` và `VIP20` đủ điều kiện và chạm mức giảm tối đa | `STUDENT10`: `(20_000, 5)` và `(100_000, 5)`; `VIP20`: `(50_000, 4)` và `(100_000, 5)` | `STUDENT10`: `90_000` và `470_000` (cap `30_000`); `VIP20`: `160_000` và `420_000` (cap `80_000`) | Trả về đúng `90_000`, `470_000`, `160_000`, `420_000` | Pass |
+| TC_JU_15 | `BR-FEE-03` (BVA) — **[Phát hiện Bug 1]** | Biên điều kiện `STUDENT10` khi `subtotal >= 100_000` nhưng `afterDuration < 100_000` | `calculateFee(10_000, 10, "STUDENT10")` (`subtotal=100_000`, giảm 5% theo 10 ngày -> `afterDuration=95_000`) | Không áp dụng `STUDENT10` vì `afterDuration < 100_000`, kết quả phải là `95_000.0` | Trả về `85_500.0` thay vì `95_000.0` (`BorrowFeeService.java:31` xét `subtotal >= 100_000` thay vì `afterDuration`) | Fail |
+| TC_JU_16 | `BR-FEE-03` (BVA) — **[Phát hiện Bug 1]** | Biên điều kiện `VIP20` khi `subtotal >= 200_000` nhưng `afterDuration < 200_000` | `calculateFee(10_000, 20, "VIP20")` (`subtotal=200_000`, giảm 10% theo 20 ngày -> `afterDuration=180_000`) | Không áp dụng `VIP20` vì `afterDuration < 200_000`, kết quả phải là `180_000.0` | Trả về `144_000.0` thay vì `180_000.0` (`BorrowFeeService.java:35` xét `subtotal >= 200_000` thay vì `afterDuration`) | Fail |
 
 ---
 
 ## 3. TestNG Test Cases (`LoginServlet`, `RegisterServlet`, `LogoutServlet`, `BookServlet`)
-| ID | Group | Tên Test Case | Điều kiện / Mock | Expected Result | Actual Result | Trạng thái |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_NG_01 | `smoke` | `LoginServlet.doGet` khi chưa đăng nhập | `session == null` | Forward về `/WEB-INF/views/login.jsp` | ... | ... |
+| ID | Group | Quy tắc | Tên Test Case | Điều kiện / Mock | Expected Result | Actual Result | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
+| TC_NG_01 | `smoke` | `BR-AUTH-01` | `LoginServlet.doGet` khi chưa đăng nhập | Mock `req.getSession(false) == null` | Forward về `/WEB-INF/views/login.jsp` | Đã forward `/WEB-INF/views/login.jsp`, không redirect | Pass |
+| TC_NG_02 | `regression` | `BR-AUTH-01` | `LoginServlet.doGet` khi đã đăng nhập | Mock `session.getAttribute("currentUser") != null` | Redirect về `<contextPath>/books` | Đã gọi `resp.sendRedirect("/books")`, không forward | Pass |
+| TC_NG_03 | `smoke` | `BR-AUTH-01` | `LoginServlet.doPost` đăng nhập thành công | Mock `authService.login` trả về `User` hợp lệ, `req.getSession(true)` | Lưu `currentUser` vào session và redirect `<contextPath>/books` | Đã lưu `currentUser` vào session và redirect `/books` | Pass |
+| TC_NG_04 | `regression` | `BR-AUTH-01` | `LoginServlet.doPost` đăng nhập thất bại (sai thông tin / tài khoản khóa) | Mock `authService.login` trả về `null` hoặc ném `IllegalStateException("Tài khoản đã bị khóa")` | Set attribute `error` và forward về `/WEB-INF/views/login.jsp` | Đã set `error` đúng thông báo và forward `login.jsp` cho cả 2 trường hợp | Pass |
+| TC_NG_05 | `smoke` | `BR-AUTH-03` | `RegisterServlet.doPost` đăng ký thành công | Mock `authService.register` trả về `User` mới | Set attribute `success` và forward về `/WEB-INF/views/login.jsp` | Đã set `success` và forward `/WEB-INF/views/login.jsp` | Pass |
+| TC_NG_06 | `regression` | `BR-AUTH-03` | `RegisterServlet.doPost` đăng ký thất bại | Mock `authService.register` ném `IllegalArgumentException` | Set attribute `error`, giữ `username`/`email` và forward `/WEB-INF/views/register.jsp` | Đã set `error`, giữ `username`/`email` và forward `register.jsp` | Pass |
+| TC_NG_07 | `regression` | `BR-AUTH-04` | `LogoutServlet.doGet` và `doPost` hủy phiên và redirect `/login` | Mock có `session` hợp lệ và trường hợp `session == null` | Gọi `session.invalidate()` (khi có session), không lỗi khi `session == null`, redirect `<contextPath>/login` | Gọi `session.invalidate()` đúng lúc và redirect `/login` ở cả `doGet`/`doPost` | Pass |
+| TC_NG_08 | `smoke` | `BR-BOOK-01`, `BR-BOOK-03` | `BookServlet.doGet` bảo vệ phiên và tìm kiếm sách | Case 1: `session == null`; Case 2: đã đăng nhập với `keyword="Java"` | Chưa đăng nhập redirect `/login`; đã đăng nhập gọi `bookService.search("Java")`, set `books`/`keyword`, forward `/WEB-INF/views/books.jsp` | Chưa đăng nhập redirect `/login`; đã đăng nhập tìm `"Java"` và forward `books.jsp` | Pass |
+| TC_NG_09 | `regression` | `BR-BOOK-04` | `BookServlet.doPost` khi đã đăng nhập thực hiện tạo, sửa, xóa và bắt lỗi số | Đã có `currentUser`; gửi lần lượt tạo mới (`id` rỗng), cập nhật (`id="1"`), `action="delete"`, và `price="abc"` | Gọi đúng `create`, `update`, `delete` kèm `success`; với `price="abc"` set `error` và forward `/WEB-INF/views/books.jsp` | Gọi đúng cả 3 thao tác CRUD và set `error` khi `price="abc"` | Pass |
+| TC_NG_10 | `regression` | `BR-BOOK-01` — **[Phát hiện Bug 2]** | `BookServlet.doPost` khi chưa đăng nhập | Mock `req.getSession(false) == null`, gửi `POST /books` (`action="delete"`, `id="1"` hoặc tạo sách mới) | Redirect về `<contextPath>/login` và tuyệt đối không gọi `bookService.delete`/`create`/`update` | Không gọi `resp.sendRedirect("/login")`, thực thi xóa và forward về `books.jsp` (`BookServlet.doPost` thiếu kiểm tra `isAuthenticated(req)`) | Fail |
 
 ---
 
 ## 4. Selenium POM Test Cases (`login.jsp`, `register.jsp`, `books.jsp`)
-| ID | Tên Test Case | Các bước thực hiện | Expected Result | Actual Result | Trạng thái |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| TC_SE_01 | Đăng nhập thành công trên trình duyệt | Nhập `admin` / `Admin123` -> bấm `#btn-login` | Chuyển hướng `/books`, hiển thị `#welcome-user` | ... | ... |
+| ID | Luồng / Quy tắc | Tên Test Case | Các bước thực hiện | Expected Result | Actual Result | Trạng thái |
+| :--- | :--- | :--- | :--- | :--- | :--- | :---: |
+| TC_SE_01 | `/register` (`BR-AUTH-03`) | Đăng ký tài khoản mới hợp lệ với dữ liệu động | Mở `/register` -> nhập `user_<ts>`, `user_<ts>@library.local`, `Pass1234`, `Pass1234` -> bấm `#btn-register` -> dùng tài khoản mới đăng nhập ở `/login` | Hiển thị `#success-msg` ở trang đăng nhập; sau đó đăng nhập bằng tài khoản mới chuyển sang `/books` thành công | Hiển thị `#success-msg` sau đăng ký và đăng nhập thành công sang `/books` (đã lưu screenshot) | Pass |
+| TC_SE_02 | `/register` (`BR-AUTH-03`) | Đăng ký thất bại khi xác nhận mật khẩu không khớp | Mở `/register` -> nhập `username` và `email` hợp lệ, nhập `password="Pass1234"`, `confirmPassword="Pass9999"` -> bấm `#btn-register` | Ở lại `/register`, hiển thị `#error-msg` và giữ nguyên giá trị `#username`, `#email` | Ở lại `/register`, hiển thị `#error-msg` và giữ nguyên `#username`, `#email` (đã lưu screenshot) | Pass |
+| TC_SE_03 | `/login` (`BR-AUTH-01`) | Đăng nhập thành công với tài khoản `admin` | Mở `/login` -> nhập `admin` / `Admin123` -> bấm `#btn-login` | Chuyển hướng `/books`, `#welcome-user` chứa `"admin"`, `#book-table` hiển thị dữ liệu sách | Chuyển sang `/books`, `#welcome-user` có `"admin"`, `#book-table` hiển thị >= 5 dòng (đã lưu screenshot) | Pass |
+| TC_SE_04 | `/login` (`BR-AUTH-01`) | Đăng nhập thất bại khi sai mật khẩu và tài khoản bị khóa | Thử `admin` / `WrongPass1` -> kiểm tra `#error-msg`; thử `locked` / `Locked123` -> kiểm tra `#error-msg` | Ở lại `/login`, sai mật khẩu hiển thị `#error-msg`; tài khoản bị khóa hiển thị `#error-msg` chứa `"Tài khoản đã bị khóa"` | Ở lại `/login`, hiển thị đúng `#error-msg` cho cả 2 trường hợp (đã lưu screenshot) | Pass |
+| TC_SE_05 | `/logout` & `/books` (`BR-AUTH-04`, `BR-BOOK-01`) | Đăng xuất và kiểm tra bảo vệ phiên truy cập `/books` | Đăng nhập `admin` -> bấm `#btn-logout` -> điều hướng trực tiếp tới `/books` | Sau khi logout chuyển về `/login`; truy cập trực tiếp `/books` bị redirect về `/login` | Logout chuyển về `/login`; truy cập trực tiếp `/books` bị redirect về `/login` (đã lưu screenshot) | Pass |
+| TC_SE_06 | `/books` Create (`BR-BOOK-02`, `BR-BOOK-04`) | Thêm sách mới thành công với mã sách động | Đăng nhập `admin` -> nhập mã `BK-<6 số cuối timestamp>`, tên `"Selenium Testing"`, giá `35000`, bản sao `5`, thể loại `"QA"` -> bấm `#btn-save` | Hiển thị `#success-msg` và xuất hiện dòng `tr[data-book-code]` tương ứng trong `#book-table` | Hiển thị `#success-msg` và có dòng `tr[data-book-code]` mới trong `#book-table` (đã lưu screenshot) | Pass |
+| TC_SE_07 | `/books` Create Negative (`BR-BOOK-02`) | Thêm sách thất bại khi trùng mã sách `BK-001` | Đăng nhập `admin` -> nhập mã `"BK-001"`, tên `"Duplicate Book"`, giá `20000`, bản sao `2`, thể loại `"Testing"` -> bấm `#btn-save` | Hiển thị `#error-msg` thông báo mã sách đã tồn tại | Hiển thị `#error-msg` chứa `"BK-001"` (đã lưu screenshot) | Pass |
+| TC_SE_08 | `/books` Search (`BR-BOOK-03`) | Tìm kiếm sách theo từ khóa và khôi phục toàn bộ danh sách | Đăng nhập `admin` -> nhập `"Clean Code"` vào `#search-input` -> bấm `#btn-search`; sau đó xóa rỗng `#search-input` -> bấm `#btn-search` | Chỉ hiển thị dòng `BK-001` khi tìm `"Clean Code"`; hiển thị lại đầy đủ danh sách khi từ khóa rỗng | Tìm `"Clean Code"` trả về 1 dòng `BK-001`; xóa rỗng hiển thị lại đầy đủ >= 5 dòng (đã lưu screenshot) | Pass |
+| TC_SE_09 | `/books` Delete (`BR-BOOK-04`) | Xóa sách vừa tạo trên giao diện | Đăng nhập `admin` -> tạo sách mới với mã động `BK-<ts>` -> bấm `#btn-delete-{id}` tại dòng sách vừa tạo | Hiển thị `#success-msg` và dòng `tr[data-book-code]` biến mất khỏi `#book-table` | Hiển thị `#success-msg` và dòng sách vừa tạo đã biến mất khỏi `#book-table` (đã lưu screenshot) | Pass |
+| TC_SE_10 | `/books` Update (`BR-BOOK-04`) — **[Phát hiện Bug 3]** | Cập nhật thông tin sách qua nút Sửa | Đăng nhập `admin` -> tạo sách mới `BK-<ts>` -> bấm `#btn-edit-{id}` -> đổi tên thành `"Updated Title"` và giá `45000` -> bấm `#btn-save` | Hiển thị `#success-msg`, không báo lỗi trùng mã, bản ghi `id` đó được cập nhật đúng tên và giá mới trong `#book-table` | Hiển thị `#error-msg` `"Mã sách đã tồn tại: BK-..."` thay vì `#success-msg` (`books.jsp:52` gửi `name="bookId"`, `BookServlet.java:57` đọc parameter `"id"` nên rơi vào nhánh `create()`; đã lưu screenshot) | Fail |
+
+---
+
+## 5. Tổng hợp 3 Bug phát hiện được
+| Bug ID | Quy tắc vi phạm | Vị trí trong `src/main/` | Mô tả lỗi thực tế | Test Case phát hiện |
+| :--- | :--- | :--- | :--- | :--- |
+| **Bug 1** | `BR-FEE-03` | `BorrowFeeService.java:31,35` | Kiểm tra ngưỡng giảm giá `STUDENT10` (`>= 100_000`) và `VIP20` (`>= 200_000`) theo `subtotal` thay vì `afterDuration`. | `TC_JU_15`, `TC_JU_16` (**Fail**) |
+| **Bug 2** | `BR-BOOK-01` | `BookServlet.java:46-86` | `doPost` thiếu kiểm tra `isAuthenticated(req)`, cho phép request chưa đăng nhập thực hiện thêm/sửa/xóa sách thay vì redirect `/login`. | `TC_NG_10` (**Fail**) |
+| **Bug 3** | `BR-BOOK-04` | `books.jsp:52` & `BookServlet.java:57` | Form sách gửi hidden input `name="bookId"` trong khi `BookServlet.doPost` đọc `req.getParameter("id")`, khiến thao tác Sửa luôn chạy nhầm vào nhánh `create()` và báo lỗi trùng mã. | `TC_SE_10` (**Fail**) |
